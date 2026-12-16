@@ -1,0 +1,205 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Акустический симулятор комнаты</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif;user-select:none}
+  body{background:#0f172a;color:#f8fafc;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:100vh}
+  header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:#1e293b;padding:10px 14px;border-radius:12px}
+  .btn{background:#334155;color:#fff;border:1px solid #475569;padding:7px 11px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600}
+  .btn.active{background:#38bdf8;color:#0f172a;border-color:#bae6fd}
+  .btn-add{background:#166534;border-color:#22c55e}
+  .grid{display:grid;grid-template-columns:1fr 275px;gap:12px;flex:1}
+  .left{display:flex;flex-direction:column;gap:10px}
+  .room{position:relative;flex:1;min-height:390px;background:#111827;border:3px solid #64748b;border-radius:14px;overflow:hidden;touch-action:none}
+  .hint{position:absolute;top:8px;left:10px;font-size:11.5px;color:#94a3b8;background:rgba(15,23,42,.85);padding:4px 8px;border-radius:6px;z-index:20;pointer-events:none}
+  .drag{position:absolute;transform:translate(-50%,-50%);cursor:grab;z-index:10;display:flex;flex-direction:column;align-items:center}
+  .drag:active{cursor:grabbing;z-index:30}
+  .you-c{width:52px;height:52px;border-radius:50%;background:#2563eb;display:flex;align-items:center;justify-content:center;font-size:24px;border:3px solid #93c5fd}
+  .tag{margin-top:4px;font-size:11px;font-weight:700;background:#0f172a;padding:2px 8px;border-radius:99px;border:1px solid #475569;white-space:nowrap}
+  .core{width:60px;height:60px;border-radius:50%;background:#1e293b;border:3px solid #64748b;display:flex;align-items:center;justify-content:center;font-size:24px;position:relative;z-index:12}
+  .src.sel .core{border-color:#38bdf8;box-shadow:0 0 18px #38bdf8}
+  .del{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:#ef4444;color:#fff;border:none;cursor:pointer;font-size:12px}
+  .wave{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:rgba(56,189,248,.12);border:2px dashed rgba(56,189,248,.6);pointer-events:none;transition:width .3s,height .3s;z-index:2}
+  .ritem{width:46px;height:46px;border-radius:11px;background:#0f172a;border:2px solid #94a3b8;display:flex;align-items:center;justify-content:center;font-size:24px;z-index:15}
+  .ritem.on{border-color:#38bdf8;box-shadow:0 0 12px #38bdf8}
+  .box{background:#1e293b;border-left:4px solid #38bdf8;padding:12px;border-radius:12px;font-size:13.5px;line-height:1.45}
+  .side{background:#1e293b;padding:11px;border-radius:12px;display:flex;flex-direction:column;gap:7px}
+  .card{position:relative;background:#0f172a;border:1px solid #334155;padding:8px 10px;border-radius:9px;display:flex;align-items:center;gap:9px;cursor:pointer}
+  .card:hover{border-color:#38bdf8}
+  .tip{position:absolute;right:103%;top:50%;transform:translateY(-50%);width:230px;background:#0f172a;border:2px solid #38bdf8;padding:8px;border-radius:10px;font-size:12px;display:none;z-index:40}
+  .card:hover .tip{display:block}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:50}
+  .modal.open{display:flex}
+  .mcard{background:#1e293b;padding:16px;border-radius:12px;width:320px;display:flex;flex-direction:column;gap:10px}
+  .mcard input{width:100%;padding:7px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;margin-top:4px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <b>🎛️ Акустический симулятор комнаты</b>
+    <div style="font-size:12px;color:#38bdf8">✨ Акустический комфорт: управление звуковой средой для продуктивной учёбы</div>
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <button class="btn" onclick="openM()">⚙️ Ввести f и λ</button>
+    <button class="btn preset active" data-k="sp" onclick="setP('sp')">🔊 Колонка</button>
+    <button class="btn preset" data-k="ph" onclick="setP('ph')">📱 Телефон</button>
+    <button class="btn preset" data-k="wh" onclick="setP('wh')">🤫 Шепот</button>
+    <button class="btn btn-add" onclick="addS()">➕ Источник</button>
+  </div>
+</header>
+<div class="grid">
+  <div class="left">
+    <div class="room" id="room">
+      <div class="hint">🖱️ Двигай «Ты», источники и предметы! Двойной клик или правая кнопка мыши по предмету — убрать.</div>
+      <div class="drag" id="youEl" style="left:90px;top:195px"><div class="you-c">🧑</div><div class="tag">Ты</div></div>
+    </div>
+    <div class="box" id="info"></div>
+  </div>
+  <div class="side"><b style="font-size:13.5px">🧰 Обычные домашние вещи (кликни):</b><div id="list" style="display:flex;flex-direction:column;gap:7px"></div></div>
+</div>
+<div class="modal" id="modal">
+  <div class="mcard">
+    <b style="color:#38bdf8">Ввод частоты или длины волны</b>
+    <label style="font-size:13px">Частота f (Гц):<input type="number" id="inF" oninput="inW.value=this.value>0?(343/this.value).toFixed(2):''"></label>
+    <label style="font-size:13px">Длина волны λ (м):<input type="number" step="0.01" id="inW" oninput="inF.value=this.value>0?Math.round(343/this.value):''"></label>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" onclick="modal.classList.remove('open')">Отмена</button>
+      <button class="btn active" onclick="applyM()">ОК</button>
+    </div>
+  </div>
+</div>
+<script>
+const P={
+  sp:{n:'Колонка (громкая)',i:'🔊',f:120,w:2.86,db:85,r:440,why:'Длинная волна (2,86 м) огибает препятствия (дифракция) и далеко дотягивается.'},
+  ph:{n:'Телефон (средний)',i:'📱',f:1000,w:0.34,db:60,r:280,why:'Средняя волна (34 см) поглощается мягкими пледами и отражается от гладких поверхностей.'},
+  wh:{n:'Шепот (тихий)',i:'🤫',f:3000,w:0.11,db:30,r:150,why:'Короткая волна (11 см) быстро затухает, но усиливается при установке отражателей.'}
+};
+
+const IT=[
+  {id:'b1',n:'Плед / одеяло',e:'🧶',c:'Глушит',d:-14,r:-75,t:'Мягкая ткань поглощает волну (-14 дБ) и резко сжимает радиус звука.'},
+  {id:'b2',n:'Подушка с дивана',e:'🛏️',c:'Глушит',d:-11,r:-60,t:'Пористый наполнитель гасит колебания воздуха (-11 дБ).'},
+  {id:'m1',n:'Стопка учебников',e:'📚',c:'По ситуации',d:-3,r:-15,t:'По ситуации: неровная стопка рассеивает эхо (-3 дБ), почти не мешая речи.'},
+  {id:'m2',n:'Деревянный стул',e:'🪑',c:'По ситуации',d:-2,r:-10,t:'По ситуации: звук легко огибает ножки, но спинка чуть разбивает прямую волну (-2 дБ).'},
+  {id:'u1',n:'Большое зеркало',e:'🪞',c:'Усиливает',d:7,r:55,t:'Гладкое стекло отражает звук (+7 дБ) и удлиняет волну в комнату.'},
+  {id:'u2',n:'Противень / крышка',e:'🍳',c:'Усиливает',d:10,r:75,t:'Плотный металл работает как экран и отбивает звуковую волну к тебе (+10 дБ).'}
+];
+
+let srcs=[{id:1,k:'sp',x:420,y:195,note:''}], items=[], sel=1, nid=2, iid=1;
+const room=document.getElementById('room');
+
+function getNearItems(s){
+  const baseRad = P[s.k].r / 2;
+  const zone = Math.max(115, baseRad + 20);
+  return items.filter(ri => Math.hypot(ri.x - s.x, ri.y - s.y) <= zone).slice(0, 6);
+}
+
+IT.forEach(x=>{
+  const c=document.createElement('div'); c.className='card';
+  c.innerHTML=`<span style="font-size:24px">${x.e}</span><div><b>${x.n}</b><div style="font-size:11px;color:#94a3b8">${x.c} (${x.d>0?'+'+x.d:x.d} дБ)</div></div><div class="tip">${x.t}</div>`;
+  c.onclick=()=>{
+    const s=srcs.find(a=>a.id===sel); if(!s)return;
+    const near=getNearItems(s);
+    if(near.length>=6)return alert('Около источника уже 6 предметов!');
+    const ang=near.length*1.05;
+    items.push({uid:iid++,id:x.id,x:s.x+Math.cos(ang)*70,y:s.y+Math.sin(ang)*70});
+    draw();
+  };
+  list.appendChild(c);
+});
+
+function drag(el,onMove,onDown){
+  el.onpointerdown=e=>{
+    if(e.target.tagName==='BUTTON'||e.button!==0)return;
+    e.stopPropagation(); if(onDown)onDown();
+    let moved=false, sx=e.clientX, sy=e.clientY;
+    el.setPointerCapture(e.pointerId);
+    const rc=room.getBoundingClientRect();
+    el.onpointermove=ev=>{
+      if(Math.hypot(ev.clientX-sx,ev.clientY-sy)>4)moved=true;
+      if(!moved)return;
+      const nx=Math.max(25,Math.min(rc.width-25,ev.clientX-rc.left));
+      const ny=Math.max(25,Math.min(rc.height-25,ev.clientY-rc.top));
+      el.style.left=nx+'px'; el.style.top=ny+'px';
+      onMove(nx,ny);
+      update();
+    };
+    el.onpointerup=()=>{el.onpointermove=null; if(moved)draw();};
+  };
+}
+drag(youEl,(nx,ny)=>{youEl.style.left=nx+'px';youEl.style.top=ny+'px';});
+
+function setP(k){const s=srcs.find(a=>a.id===sel);if(s){s.k=k;s.note='';draw();}}
+function addS(){if(srcs.length>=4)return alert('Максимум 4 источника!');srcs.push({id:nid,k:'ph',x:240+srcs.length*60,y:110+srcs.length*50,note:''});sel=nid++;draw();}
+function openM(){inF.value='';inW.value='';modal.classList.add('open');}
+function applyM(){
+  let f=+inF.value,w=+inW.value; if(!f&&!w)return alert('Введи число!');
+  if(!f)f=Math.round(343/w); if(!w)w=+(343/f).toFixed(2);
+  let best='ph',md=1e9; Object.keys(P).forEach(k=>{let d=Math.abs(Math.log10(f)-Math.log10(P[k].f));if(d<md){md=d;best=k;}});
+  const s=srcs.find(a=>a.id===sel);if(s){s.k=best;s.note=`По числам (f=${f} Гц, λ=${w} м) выбран режим «${P[best].n}». `;}
+  modal.classList.remove('open');draw();
+}
+
+function update(){
+  const cur=srcs.find(a=>a.id===sel);
+  document.querySelectorAll('.preset').forEach(b=>b.classList.toggle('active',cur&&b.dataset.k===cur.k));
+  const yx=parseFloat(youEl.style.left),yy=parseFloat(youEl.style.top);
+
+  srcs.forEach(s=>{
+    const el=document.getElementById('src_'+s.id); if(!el)return;
+    el.className='drag src'+(s.id===sel?' sel':'');
+    const p=P[s.k], near=getNearItems(s);
+    let rd=0; near.forEach(ri=>{const it=IT.find(x=>x.id===ri.id); rd+=(s.k==='sp'&&it.r<0)?Math.round(it.r*.65):it.r;});
+    const fr=Math.max(85,Math.min(660,p.r+rd));
+    const wv=el.querySelector('.wave');
+    if(wv){wv.style.width=fr+'px'; wv.style.height=fr+'px';}
+  });
+
+  items.forEach(ri=>{
+    const el=document.getElementById('it_'+ri.uid); if(!el)return;
+    const on=srcs.some(s=>getNearItems(s).some(n=>n.uid===ri.uid));
+    el.className='drag ritem'+(on?' on':'');
+  });
+
+  if(!cur)return;
+  const p=P[cur.k], near=getNearItems(cur);
+  let dd=0,rd=0,nms=[];
+  near.forEach(ri=>{const it=IT.find(x=>x.id===ri.id); nms.push(it.n); dd+=(cur.k==='sp'&&it.d<0)?Math.round(it.d*.65):it.d; rd+=(cur.k==='sp'&&it.r<0)?Math.round(it.r*.65):it.r;});
+  const fr=Math.max(85,Math.min(660,p.r+rd)), dist=Math.round(Math.hypot(yx-cur.x,yy-cur.y));
+  const hit=dist<=fr/2?'<b style="color:#4ade80">Волна дотягивается до тебя!</b>':'<b style="color:#facc15">Волна не дотягивается до тебя.</b>';
+  const eff=!near.length?'предметов рядом нет.':dd<0?'волна сжалась, звук стал тише.':dd>0?'волна вытянулась, звук усилился.':'баланс поглощения и отражения.';
+  info.innerHTML=`<b>Источник #${cur.id}: ${p.n}</b> | f=${p.f} Гц, λ=${p.w} м | Громкость: <b>${Math.max(10,p.db+dd)} дБ</b><br><b>В зоне волны (${near.length}/6):</b> ${nms.join(', ')||'нет'} — <b>${eff}</b> ${hit}<br><span style="color:#94a3b8">${cur.note}${p.why}</span>`;
+}
+
+function draw(){
+  room.querySelectorAll('.src,.ritem').forEach(e=>e.remove());
+  srcs.forEach(s=>{
+    const p=P[s.k], el=document.createElement('div');
+    el.id='src_'+s.id; el.className='drag src'; el.style.left=s.x+'px'; el.style.top=s.y+'px';
+    el.innerHTML=`<div class="wave"></div><div class="core">${p.i}</div><div class="tag">#${s.id} ${p.n.split(' ')[0]}</div>`;
+    if(srcs.length>1){
+      const d=document.createElement('button'); d.className='del'; d.textContent='×';
+      d.onclick=e=>{e.stopPropagation();srcs=srcs.filter(a=>a.id!==s.id);if(sel===s.id)sel=srcs[0].id;draw();};
+      el.querySelector('.core').appendChild(d);
+    }
+    drag(el,(nx,ny)=>{s.x=nx;s.y=ny;},()=>{sel=s.id;update();});
+    room.appendChild(el);
+  });
+
+  items.forEach(ri=>{
+    const it=IT.find(x=>x.id===ri.id), el=document.createElement('div');
+    el.id='it_'+ri.uid; el.className='drag ritem';
+    el.style.left=ri.x+'px'; el.style.top=ri.y+'px'; el.textContent=it.e;
+    el.ondblclick=el.oncontextmenu=e=>{e.preventDefault();items=items.filter(x=>x.uid!==ri.uid);draw();};
+    drag(el,(nx,ny)=>{ri.x=nx;ri.y=ny;});
+    room.appendChild(el);
+  });
+  update();
+}
+draw();
+</script>
+</body>
+</html>
